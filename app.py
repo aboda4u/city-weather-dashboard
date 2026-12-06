@@ -3,10 +3,11 @@
 #  بياخد اسم مدينة، بينادي 3 APIs، ويرجع JSON واحد
 #  التشغيل:  python app.py  وبعدها افتح http://127.0.0.1:5000
 # ============================================================
+import os
 import sqlite3
 from datetime import datetime
 
-import requests
+import requestshttps://github.com/aboda4u/city-weather-dashboard.git
 from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
@@ -157,6 +158,8 @@ def api_weather():
     )
 
 
+init_db()
+
 if __name__ == "__main__":
-    init_db()
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=True)
