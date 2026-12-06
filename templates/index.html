@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لوحة الطقس</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      background: #eef3f8;
+      margin: 0; padding: 24px;
+      color: #1b2a3a;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    .sub { color: #5b6b7c; margin-bottom: 20px; font-size: 14px; }
+    .search { display: flex; gap: 8px; margin-bottom: 20px; }
+    input {
+      flex: 1; padding: 12px 14px; font-size: 16px;
+      border: 1px solid #c7d3df; border-radius: 8px; outline: none;
+    }
+    input:focus { border-color: #2d7ff9; }
+    button {
+      padding: 12px 22px; font-size: 16px; cursor: pointer;
+      background: #2d7ff9; color: #fff; border: 0; border-radius: 8px;
+    }
+    button:hover { background: #1c66d6; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 18px 20px;
+      margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.07);
+    }
+    .card h2 { font-size: 18px; margin: 0 0 12px; }
+    .temp { font-size: 40px; font-weight: 700; color: #2d7ff9; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .box {
+      flex: 1 1 120px; background: #f4f8fd; border-radius: 8px;
+      padding: 10px 12px; font-size: 14px;
+    }
+    .box b { display: block; color: #5b6b7c; font-size: 12px; margin-bottom: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid div { background: #f4f8fd; border-radius: 8px; padding: 8px; text-align: center; font-size: 14px; }
+    .grid b { display: block; color: #5b6b7c; font-size: 12px; }
+    .error { background: #ffe9e9; color: #b42318; padding: 12px 16px; border-radius: 8px; margin-bottom: 14px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { padding: 8px 0; border-bottom: 1px solid #eef2f6; font-size: 14px; }
+    li:last-child { border: 0; }
+    .muted { color: #8494a5; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>لوحة الطقس ومواقيت الصلاة</h1>
+    <p class="sub">اكتب اسم مدينة بالعربي أو بالإنجليزي، والبيانات بتيجي لايف من 3 خدمات خارجية.</p>
+
+    <div class="search">
+      <input id="city" value="القاهرة" placeholder="مثال: القاهرة أو London" autocomplete="off">
+      <button id="btn">اعرض</button>
+    </div>
+
+    <div id="error" class="error" style="display:none"></div>
+    <div id="result"></div>
+
+    <div class="card" id="recent-card" style="display:none">
+      <h2>آخر 5 عمليات بحث</h2>
+      <ul id="recent"></ul>
+    </div>
+
+    <p class="muted">البيانات من Open-Meteo للطقس و Aladhan لمواقيت الصلاة.</p>
+  </div>
+
+  <script>
+    const cityInput = document.getElementById("city");
+    const btn = document.getElementById("btn");
+    const errorBox = document.getElementById("error");
+    const result = document.getElementById("result");
+    const recentCard = document.getElementById("recent-card");
+    const recentList = document.getElementById("recent");
+
+    // دالة بتبني كارت الطقس من الـ JSON اللي راجع من السيرفر
+    function weatherCard(d) {
+      const w = d.weather;
+      return `
+        <div class="card">
+          <h2>${d.city}${d.country ? " - " + d.country : ""}</h2>
+          <div class="temp">${w.temp}°</div>
+          <div class="muted">${w.desc}</div>
+          <div class="row">
+            <div class="box"><b>بيحس بـ</b>${w.feels}°</div>
+            <div class="box"><b>الرطوبة</b>${w.humidity}%</div>
+            <div class="box"><b>الرياح</b>${w.wind} كم/س</div>
+          </div>
+        </div>`;
+    }
+
+    // دالة بتبني كارت مواقيت الصلاة
+    function prayerCard(t) {
+      const names = { Fajr: "الفجر", Sunrise: "الشروق", Dhuhr: "الظهر",
+                      Asr: "العصر", Maghrib: "المغرب", Isha: "العشاء" };
+      let cells = "";
+      for (const key in names) {
+        cells += `<div><b>${names[key]}</b>${t[key]}</div>`;
+      }
+      return `<div class="card"><h2>مواقيت الصلاة النهارده</h2>
+                <div class="grid">${cells}</div></div>`;
+    }
+
+    // دالة بتعرض آخر عمليات البحث
+    function showRecent(list) {
+      if (!list || list.length === 0) { recentCard.style.display = "none"; return; }
+      recentList.innerHTML = list
+        .map(r => `<li>${r.city}${r.country ? " - " + r.country : ""}
+                   <span class="muted">${r.created_at}</span></li>`)
+        .join("");
+      recentCard.style.display = "block";
+    }
+
+    // البحث
+    async function search() {
+      const city = cityInput.value.trim();
+      errorBox.style.display = "none";
+      if (!city) {
+        errorBox.textContent = "اكتب اسم المدينة الأول";
+        errorBox.style.display = "block";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "بيدور...";
+      try {
+        const res = await fetch("/api/weather?city=" + encodeURIComponent(city));
+        const data = await res.json();
+        if (!data.ok) {
+          result.innerHTML = "";
+          errorBox.textContent = data.error;
+          errorBox.style.display = "block";
+        } else {
+          result.innerHTML = weatherCard(data) + prayerCard(data.prayers);
+          showRecent(data.recent);
+        }
+      } catch (e) {
+        errorBox.textContent = "مش قادر أوصل للسيرفر، اتأكد إن python app.py شغال";
+        errorBox.style.display = "block";
+      }
+      btn.disabled = false;
+      btn.textContent = "اعرض";
+    }
+
+    btn.addEventListener("click", search);
+    cityInput.addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+    search();   // أول ما الصفحة تفتح بتعرض القاهرة على طول
+  </script>
+</body>
+</html>
